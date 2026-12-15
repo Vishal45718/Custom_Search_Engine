@@ -12,10 +12,13 @@ Custom_Search_Engine/
 ├── README.md            # Documentation
 ├── requirements.txt     # Python dependencies
 ├── main.py              # argparse CLI entrypoint
+├── api.py               # FastAPI HTTP server exposing ExaSearchEngine
 ├── search_engine.py     # Reusable search engine, validation, formatting
 ├── cache.py             # SQLite local query cache
+├── frontend/            # React + TypeScript + Vite + Tailwind Web UI
 └── tests/
     ├── __init__.py
+    ├── test_api.py
     ├── test_cache.py
     ├── test_cli.py
     └── test_search_engine.py
@@ -181,6 +184,33 @@ To bypass the cache and force a fresh Exa API request:
 .venv/bin/python main.py "quantum error correction" --highlights --no-cache
 ```
 
+## Web UI & FastAPI Server
+
+You can run the full web interface backed by FastAPI (`api.py`) and React (`frontend/`):
+
+1. Start the FastAPI backend server (loads `.env` on the server):
+
+```bash
+.venv/bin/uvicorn api:app --reload --port 8000
+```
+
+2. In a second terminal, install frontend dependencies (first time only) and start the Vite dev server:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+3. Open `http://localhost:5173` in your browser. Vite proxies `/api/*` requests directly to `http://127.0.0.1:8000`.
+
+### Production Frontend Build
+
+```bash
+cd frontend
+npm run build
+```
+
 ## Running Tests
 
 All tests use mocked/fake Exa clients and isolated temporary databases — no live Exa API credits are consumed:
@@ -200,10 +230,6 @@ All tests use mocked/fake Exa clients and isolated temporary databases — no li
 - **`Validation error: Invalid --start-date`**: Use strict `YYYY-MM-DD` format (for example, `2025-01-15`).
 - **`Search error: Exa API request failed`**: Check your API key validity, account credits, or network connectivity. Use `--no-cache` if retrying after resolving an upstream issue.
 
-## Suggested Architecture for Adding a Web UI or API Later
+## Implemented Web UI & API Architecture
 
-Because `search_engine.py` (`ExaSearchEngine`, `SearchRequest`, `SearchOutput`, `format_results`) and `cache.py` (`SearchCache`) are completely decoupled from `argparse` and terminal I/O in `main.py`, you can expose the same engine over HTTP without duplicating logic:
-
-1. Create `api.py` with **FastAPI** and a `/search` endpoint that calls `ExaSearchEngine().search(...)` directly and returns `SearchOutput` serialized as JSON.
-2. Share a single `SearchCache` instance (or dependency-injected engine) across endpoints, optionally adding `/cache/clear` or health checks.
-3. Build a lightweight frontend (React/Next.js or static HTML + HTMX/Tailwind) calling `/search` to render results, highlights, and `CACHE` vs `LIVE EXA` badges.
+`api.py` wraps `ExaSearchEngine` (`search_engine.py`) and `SearchCache` (`cache.py`) with `GET /api/health`, `GET /api/presets`, and `POST /api/search`, while `frontend/` provides a modular React + TypeScript UI (`src/api/searchClient.ts`, `src/types/search.ts`, `src/components/`) ready for authentication, usage quotas, or billing layers.
