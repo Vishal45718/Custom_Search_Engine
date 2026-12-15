@@ -16,6 +16,14 @@ function getSafeDomain(source: string, url: string): string {
   }
 }
 
+function cleanSnippet(raw: string): string {
+  return raw
+    .replace(/^\|?[\s:|-]+\|[\s:|-]*$/gm, " ")
+    .replace(/\|+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 export function ResultCard({ item, index }: ResultCardProps) {
   const [textExpanded, setTextExpanded] = useState(false);
 
@@ -104,19 +112,23 @@ export function ResultCard({ item, index }: ResultCardProps) {
 
       {item.highlights.length > 0 && (
         <div className="mt-4 space-y-2">
-          {item.highlights.map((snippet, sIdx) => (
-            <blockquote
-              key={sIdx}
-              className="text-xs sm:text-sm leading-relaxed pl-3.5 py-1.5 border-l-2 rounded-r-lg"
-              style={{
-                borderColor: "var(--accent-teal)",
-                backgroundColor: "var(--bg-elevated)",
-                color: "var(--text-secondary)",
-              }}
-            >
-              {snippet}
-            </blockquote>
-          ))}
+          {item.highlights.map((snippet, sIdx) => {
+            const cleaned = cleanSnippet(snippet);
+            if (!cleaned) return null;
+            return (
+              <blockquote
+                key={sIdx}
+                className="text-xs sm:text-sm leading-relaxed pl-3.5 py-1.5 border-l-2 rounded-r-lg"
+                style={{
+                  borderColor: "var(--accent-teal)",
+                  backgroundColor: "var(--bg-elevated)",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                {cleaned}
+              </blockquote>
+            );
+          })}
         </div>
       )}
 

@@ -313,7 +313,7 @@ export function App() {
           const filtered = prev.filter(
             (item) =>
               !(
-                item.query.toLowerCase() === targetQuery.toLowerCase() &&
+                item.query.trim().toLowerCase() === targetQuery.toLowerCase() &&
                 item.preset === targetPreset
               )
           );

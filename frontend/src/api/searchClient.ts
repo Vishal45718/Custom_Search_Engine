@@ -38,13 +38,15 @@ async function parseErrorDetail(response: Response): Promise<string> {
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
+  const headers: Record<string, string> = {
+    ...(init?.body !== undefined ? { "Content-Type": "application/json" } : {}),
+    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+  };
+
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...init,
-      headers: {
-        "Content-Type": "application/json",
-        ...(init?.headers ?? {}),
-      },
+      headers,
     });
   } catch {
     throw new ApiClientError(

@@ -40,6 +40,12 @@ export function ProvenanceBar({ data }: ProvenanceBarProps) {
           <span>{isCached ? "SQLITE CACHE" : "LIVE EXA"}</span>
         </span>
 
+        {isCached && formattedCachedAt && (
+          <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+            Cached {formattedCachedAt}
+          </span>
+        )}
+
         <span
           className="px-2.5 py-1 rounded-full font-medium border"
           style={{
@@ -65,12 +71,6 @@ export function ProvenanceBar({ data }: ProvenanceBarProps) {
         <span className="font-semibold" style={{ color: "var(--text-secondary)" }}>
           {data.result_count} {data.result_count === 1 ? "result" : "results"}
         </span>
-
-        {formattedCachedAt && (
-          <span style={{ color: "var(--text-muted)" }}>
-            Cached at {formattedCachedAt}
-          </span>
-        )}
       </div>
 
       <div className="flex items-center gap-2">
