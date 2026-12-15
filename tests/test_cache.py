@@ -168,3 +168,30 @@ def test_different_presets_produce_different_cache_keys() -> None:
     )
     assert len({docs_key, research_key, no_preset_key}) == 3
 
+
+def test_cache_ttl_expiration_evicts_expired_entry(tmp_path) -> None:
+    db_path = tmp_path / ".cache" / "exa_cache.db"
+    cache = SearchCache(db_path)
+    key = compute_cache_key(query="ttl test", num_results=5, search_type="auto")
+    cache.set(
+        key,
+        query="ttl test",
+        params={"query": "ttl test"},
+        payload={"results": [{"title": "Cached", "url": "https://example.com"}]},
+    )
+
+    # Fresh entry is returned when TTL is large
+    assert cache.get(key, ttl_seconds=3600) is not None
+
+    # Backdate created_at to 120 seconds ago
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "UPDATE search_cache SET created_at = ? WHERE cache_key = ?",
+            ("2020-01-01T00:00:00+00:00", key),
+        )
+
+    assert cache.get(key, ttl_seconds=60) is None
+    # Verify expired row was evicted
+    assert cache.get(key) is None
+
+

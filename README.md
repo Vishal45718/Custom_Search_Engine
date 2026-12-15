@@ -76,11 +76,14 @@ Show all options:
 | `--include-domains` | Domains to include (comma-separated and/or repeatable) | none (or preset) |
 | `--exclude-domains` | Domains to exclude (comma-separated and/or repeatable) | none (or preset) |
 | `--start-date` | Filter results published on or after `YYYY-MM-DD` | none |
+| `--end-date` | Filter results published on or before `YYYY-MM-DD` | none |
 | `--format` | Output format: `text`, `json`, `markdown` | `text` |
 | `-o`, `--output` | Write formatted results to a file (creates parent dirs) | none (`stdout`) |
 | `--no-cache` | Bypass the local SQLite cache and query Exa live | `False` |
+| `--cache-ttl` | Cache entry time-to-live in seconds | none (no expiration) |
 | `--highlights` | Request query-relevant highlights | `False` |
 | `--text` | Request full page text excerpts | `False` |
+| `--text-max-chars` | Maximum characters per page when `--text` is enabled | none |
 
 ### Search Examples
 
@@ -119,10 +122,10 @@ Comma-separated or repeatable flags are both supported:
 
 ### Date Filtering Examples
 
-Filter results published on or after an ISO date (`YYYY-MM-DD`):
+Filter results published within an ISO date range (`YYYY-MM-DD`):
 
 ```bash
-.venv/bin/python main.py "AI reasoning models" --start-date 2025-01-01 --highlights
+.venv/bin/python main.py "AI reasoning models" --start-date 2025-01-01 --end-date 2025-12-31 --highlights
 ```
 
 ### Preset Examples
@@ -164,8 +167,8 @@ Export directly to a file (parent directories are created automatically):
   - `num_results`
   - `search_type`
   - canonicalized `include_domains` and `exclude_domains`
-  - `start_date`
-  - `highlights` and `text` flags
+  - `start_date` and `end_date`
+  - `highlights`, `text`, and `text_max_chars`
   - `preset` (if set, alongside all resolved parameters so different presets never collide)
 - Identical queries reuse the cached entry without consuming Exa API credits.
 - Output clearly indicates whether results came from `CACHE` (with UTC timestamp) or `LIVE EXA`.

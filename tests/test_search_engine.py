@@ -389,3 +389,44 @@ def test_distinct_presets_do_not_collide_in_cache(tmp_path) -> None:
     assert len(fake_client.calls) == 3
 
 
+def test_end_date_and_text_max_chars_forwarding(tmp_path) -> None:
+    fake_client = FakeExaClient()
+    engine = ExaSearchEngine(
+        client=fake_client,
+        cache_path=tmp_path / ".cache" / "exa_cache.db",
+    )
+
+    engine.search(
+        "bounded search",
+        start_date="2025-01-01",
+        end_date="2025-06-30",
+        text=True,
+        text_max_chars=1500,
+    )
+
+    _, kwargs = fake_client.calls[0]
+    assert kwargs["start_published_date"] == "2025-01-01"
+    assert kwargs["end_published_date"] == "2025-06-30"
+    assert kwargs["contents"] == {"text": {"max_characters": 1500}}
+
+
+def test_end_date_and_text_max_chars_validation(tmp_path) -> None:
+    engine = ExaSearchEngine(
+        client=FakeExaClient(),
+        cache_path=tmp_path / ".cache" / "exa_cache.db",
+    )
+
+    with pytest.raises(ValidationError, match="--end-date"):
+        engine.search("query", end_date="2025-99-99")
+
+    with pytest.raises(ValidationError, match="Invalid date range"):
+        engine.search("query", start_date="2025-06-01", end_date="2025-01-01")
+
+    with pytest.raises(ValidationError, match="--text-max-chars"):
+        engine.search("query", text=True, text_max_chars=0)
+
+    with pytest.raises(ValidationError, match="--cache-ttl"):
+        engine.search("query", cache_ttl=-1)
+
+
+

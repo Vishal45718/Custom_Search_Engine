@@ -278,3 +278,65 @@ def test_cli_output_rejects_directory_and_unwritable_path(tmp_path, monkeypatch,
     assert code_unwritable == 1
     assert "Unable to write results" in capsys.readouterr().err
 
+
+def test_cli_end_date_text_max_chars_and_cache_ttl(tmp_path, capsys) -> None:
+    client = MockExaClient()
+    engine = ExaSearchEngine(client=client, cache_path=tmp_path / ".cache" / "exa_cache.db")
+
+    code1 = cli.main(
+        [
+            "AI agents",
+            "--start-date",
+            "2025-01-01",
+            "--end-date",
+            "2025-12-31",
+            "--text",
+            "--text-max-chars",
+            "800",
+            "--cache-ttl",
+            "0",
+            "--format",
+            "json",
+        ],
+        engine=engine,
+    )
+    assert code1 == 0
+    _, kwargs = client.calls[0]
+    assert kwargs["start_published_date"] == "2025-01-01"
+    assert kwargs["end_published_date"] == "2025-12-31"
+    assert kwargs["contents"] == {"text": {"max_characters": 800}}
+
+    # TTL=0 forces immediate expiry on second call
+    code2 = cli.main(
+        [
+            "AI agents",
+            "--start-date",
+            "2025-01-01",
+            "--end-date",
+            "2025-12-31",
+            "--text",
+            "--text-max-chars",
+            "800",
+            "--cache-ttl",
+            "0",
+            "--format",
+            "json",
+        ],
+        engine=engine,
+    )
+    assert code2 == 0
+    assert len(client.calls) == 2
+
+
+def test_readme_documents_all_cli_flags() -> None:
+    from pathlib import Path
+
+    readme = Path("README.md").read_text(encoding="utf-8")
+    parser = cli.build_parser()
+    for action in parser._actions:
+        for opt in action.option_strings:
+            if opt in ("-h", "--help"):
+                continue
+            assert opt in readme, f"CLI flag {opt} is missing from README.md"
+
+

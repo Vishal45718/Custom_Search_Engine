@@ -104,9 +104,12 @@ class SearchRequest:
     include_domains: list[str] = field(default_factory=list)
     exclude_domains: list[str] = field(default_factory=list)
     start_date: str | None = None
+    end_date: str | None = None
     highlights: bool = False
     text: bool = False
+    text_max_chars: int | None = None
     use_cache: bool = True
+    cache_ttl: int | None = None
     preset: str | None = None
 
 
@@ -220,24 +223,51 @@ def parse_domain_list(domains: Sequence[str] | str | None, *, flag_name: str = "
     return parsed
 
 
-def validate_start_date(start_date: str | None) -> str | None:
+def validate_iso_date(date_value: str | None, *, flag_name: str = "--start-date") -> str | None:
     """Validate an ISO YYYY-MM-DD date string."""
-    if start_date is None:
+    if date_value is None:
         return None
-    if not isinstance(start_date, str):
-        raise ValidationError("Invalid --start-date. Expected ISO format YYYY-MM-DD.")
-    cleaned = start_date.strip()
+    if not isinstance(date_value, str):
+        raise ValidationError(f"Invalid {flag_name}. Expected ISO format YYYY-MM-DD.")
+    cleaned = date_value.strip()
     if not _ISO_DATE_RE.fullmatch(cleaned):
         raise ValidationError(
-            f"Invalid --start-date '{start_date}'. Expected ISO format YYYY-MM-DD (e.g., 2025-01-15)."
+            f"Invalid {flag_name} '{date_value}'. Expected ISO format YYYY-MM-DD (e.g., 2025-01-15)."
         )
     try:
         date.fromisoformat(cleaned)
     except ValueError as exc:
         raise ValidationError(
-            f"Invalid --start-date '{start_date}': {exc}. Expected valid calendar date YYYY-MM-DD."
+            f"Invalid {flag_name} '{date_value}': {exc}. Expected valid calendar date YYYY-MM-DD."
         ) from exc
     return cleaned
+
+
+def validate_start_date(start_date: str | None) -> str | None:
+    """Validate an ISO YYYY-MM-DD start date string."""
+    return validate_iso_date(start_date, flag_name="--start-date")
+
+
+def validate_text_max_chars(text_max_chars: int | None) -> int | None:
+    """Validate optional max character limit for extracted text."""
+    if text_max_chars is None:
+        return None
+    if isinstance(text_max_chars, bool) or not isinstance(text_max_chars, int) or text_max_chars < 1:
+        raise ValidationError(
+            f"Invalid --text-max-chars value '{text_max_chars}'. Must be a positive integer (>= 1)."
+        )
+    return text_max_chars
+
+
+def validate_cache_ttl(cache_ttl: int | None) -> int | None:
+    """Validate optional cache TTL in seconds."""
+    if cache_ttl is None:
+        return None
+    if isinstance(cache_ttl, bool) or not isinstance(cache_ttl, int) or cache_ttl < 0:
+        raise ValidationError(
+            f"Invalid --cache-ttl value '{cache_ttl}'. Must be a non-negative integer in seconds."
+        )
+    return cache_ttl
 
 
 def validate_output_format(output_format: str) -> str:
@@ -270,9 +300,12 @@ def validate_search_request(
     include_domains: Sequence[str] | str | None = None,
     exclude_domains: Sequence[str] | str | None = None,
     start_date: str | None = None,
+    end_date: str | None = None,
     highlights: bool = False,
     text: bool = False,
+    text_max_chars: int | None = None,
     use_cache: bool = True,
+    cache_ttl: int | None = None,
     preset: str | None = None,
 ) -> SearchRequest:
     """Validate and normalize search parameters, applying preset defaults with explicit overrides."""
@@ -305,16 +338,26 @@ def validate_search_request(
         else (preset_cfg.start_date if preset_cfg else None)
     )
 
+    validated_start = validate_iso_date(resolved_start_date, flag_name="--start-date")
+    validated_end = validate_iso_date(end_date, flag_name="--end-date")
+    if validated_start and validated_end and validated_start > validated_end:
+        raise ValidationError(
+            f"Invalid date range: --start-date ({validated_start}) cannot be after --end-date ({validated_end})."
+        )
+
     return SearchRequest(
         query=validate_query(query),
         num_results=validate_num_results(resolved_num_results),
         search_type=validate_search_type(resolved_search_type),
         include_domains=parse_domain_list(resolved_include_domains, flag_name="--include-domains"),
         exclude_domains=parse_domain_list(resolved_exclude_domains, flag_name="--exclude-domains"),
-        start_date=validate_start_date(resolved_start_date),
+        start_date=validated_start,
+        end_date=validated_end,
         highlights=bool(highlights),
         text=bool(text),
+        text_max_chars=validate_text_max_chars(text_max_chars),
         use_cache=bool(use_cache),
+        cache_ttl=validate_cache_ttl(cache_ttl),
         preset=validated_preset,
     )
 
@@ -350,12 +393,18 @@ def build_exa_search_kwargs(request: SearchRequest) -> dict[str, Any]:
         kwargs["exclude_domains"] = list(request.exclude_domains)
     if request.start_date:
         kwargs["start_published_date"] = request.start_date
+    if request.end_date:
+        kwargs["end_published_date"] = request.end_date
 
     contents: dict[str, Any] = {}
     if request.highlights:
         contents["highlights"] = True
     if request.text:
-        contents["text"] = True
+        contents["text"] = (
+            {"max_characters": request.text_max_chars}
+            if request.text_max_chars is not None
+            else True
+        )
     kwargs["contents"] = contents if contents else False
     return kwargs
 
@@ -477,9 +526,12 @@ class ExaSearchEngine:
         include_domains: Sequence[str] | str | None = None,
         exclude_domains: Sequence[str] | str | None = None,
         start_date: str | None = None,
+        end_date: str | None = None,
         highlights: bool = False,
         text: bool = False,
+        text_max_chars: int | None = None,
         use_cache: bool = True,
+        cache_ttl: int | None = None,
         preset: str | None = None,
     ) -> SearchOutput:
         """Validate arguments, consult SQLite cache when enabled, and query Exa."""
@@ -490,9 +542,12 @@ class ExaSearchEngine:
             include_domains=include_domains,
             exclude_domains=exclude_domains,
             start_date=start_date,
+            end_date=end_date,
             highlights=highlights,
             text=text,
+            text_max_chars=text_max_chars,
             use_cache=use_cache,
+            cache_ttl=cache_ttl,
             preset=preset,
         )
 
@@ -507,8 +562,10 @@ class ExaSearchEngine:
             include_domains=request.include_domains,
             exclude_domains=request.exclude_domains,
             start_date=request.start_date,
+            end_date=request.end_date,
             highlights=request.highlights,
             text=request.text,
+            text_max_chars=request.text_max_chars,
             preset=request.preset,
         )
         cache_key = compute_cache_key(
@@ -518,13 +575,15 @@ class ExaSearchEngine:
             include_domains=request.include_domains,
             exclude_domains=request.exclude_domains,
             start_date=request.start_date,
+            end_date=request.end_date,
             highlights=request.highlights,
             text=request.text,
+            text_max_chars=request.text_max_chars,
             preset=request.preset,
         )
 
         if request.use_cache:
-            cached = self._cache.get(cache_key)
+            cached = self._cache.get(cache_key, ttl_seconds=request.cache_ttl)
             if cached is not None:
                 try:
                     items, resolved_type, req_id = _cache_payload_to_items(

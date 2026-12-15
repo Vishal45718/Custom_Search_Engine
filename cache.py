@@ -49,8 +49,10 @@ def build_cache_params(
     include_domains: Sequence[str] | None = None,
     exclude_domains: Sequence[str] | None = None,
     start_date: str | None = None,
+    end_date: str | None = None,
     highlights: Any = False,
     text: Any = False,
+    text_max_chars: int | None = None,
     preset: str | None = None,
 ) -> dict[str, Any]:
     """Build a canonical, secret-free dictionary of search parameters."""
@@ -64,6 +66,10 @@ def build_cache_params(
         "highlights": highlights,
         "text": text,
     }
+    if end_date is not None:
+        params["end_date"] = end_date
+    if text_max_chars is not None:
+        params["text_max_chars"] = int(text_max_chars)
     if preset is not None:
         params["preset"] = preset
     return params
@@ -77,8 +83,10 @@ def compute_cache_key(
     include_domains: Sequence[str] | None = None,
     exclude_domains: Sequence[str] | None = None,
     start_date: str | None = None,
+    end_date: str | None = None,
     highlights: Any = False,
     text: Any = False,
+    text_max_chars: int | None = None,
     preset: str | None = None,
 ) -> str:
     """Compute a deterministic SHA-256 hash for a normalized search request."""
@@ -89,8 +97,10 @@ def compute_cache_key(
         include_domains=include_domains,
         exclude_domains=exclude_domains,
         start_date=start_date,
+        end_date=end_date,
         highlights=highlights,
         text=text,
+        text_max_chars=text_max_chars,
         preset=preset,
     )
     canonical = json.dumps(params, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -124,8 +134,8 @@ class SearchCache:
             with conn:
                 conn.execute(_CREATE_TABLE_SQL)
 
-    def get(self, cache_key: str) -> CacheEntry | None:
-        """Retrieve a cached entry by key, returning None on miss or corrupt data."""
+    def get(self, cache_key: str, *, ttl_seconds: int | None = None) -> CacheEntry | None:
+        """Retrieve a cached entry by key, returning None on miss, expiry, or corrupt data."""
         try:
             with closing(self._connect()) as conn:
                 with conn:
@@ -150,6 +160,20 @@ class SearchCache:
         if not _is_valid_payload(payload) or not isinstance(created_at, str):
             self.delete(cache_key)
             return None
+
+        if ttl_seconds is not None:
+            try:
+                created_dt = datetime.fromisoformat(created_at)
+                if created_dt.tzinfo is None:
+                    created_dt = created_dt.replace(tzinfo=timezone.utc)
+            except ValueError:
+                self.delete(cache_key)
+                return None
+
+            age_seconds = (datetime.now(timezone.utc) - created_dt).total_seconds()
+            if ttl_seconds == 0 or age_seconds > ttl_seconds:
+                self.delete(cache_key)
+                return None
 
         return CacheEntry(cache_key=cache_key, payload=payload, created_at=created_at)
 

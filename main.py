@@ -81,6 +81,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Include results published on or after this ISO date (YYYY-MM-DD).",
     )
     parser.add_argument(
+        "--end-date",
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="Include results published on or before this ISO date (YYYY-MM-DD).",
+    )
+    parser.add_argument(
         "--format",
         dest="output_format",
         choices=VALID_OUTPUT_FORMATS,
@@ -102,6 +108,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Bypass the local SQLite cache and fetch live results from Exa.",
     )
     parser.add_argument(
+        "--cache-ttl",
+        type=int,
+        default=None,
+        metavar="SECONDS",
+        help="Cache entry time-to-live in seconds (default: no expiration).",
+    )
+    parser.add_argument(
         "--highlights",
         action="store_true",
         default=False,
@@ -112,6 +125,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=False,
         help="Request page text excerpts from Exa.",
+    )
+    parser.add_argument(
+        "--text-max-chars",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Maximum characters per page when --text is enabled.",
     )
     return parser
 
@@ -146,9 +166,12 @@ def main(
             include_domains=args.include_domains,
             exclude_domains=args.exclude_domains,
             start_date=args.start_date,
+            end_date=args.end_date,
             highlights=args.highlights,
             text=args.text,
+            text_max_chars=args.text_max_chars,
             use_cache=not args.no_cache,
+            cache_ttl=args.cache_ttl,
             preset=args.preset,
         )
     except ValidationError as exc:
@@ -168,9 +191,12 @@ def main(
             include_domains=request.include_domains,
             exclude_domains=request.exclude_domains,
             start_date=request.start_date,
+            end_date=request.end_date,
             highlights=request.highlights,
             text=request.text,
+            text_max_chars=request.text_max_chars,
             use_cache=request.use_cache,
+            cache_ttl=request.cache_ttl,
             preset=request.preset,
         )
     except ConfigurationError as exc:
