@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { executeSearch, fetchHealth, fetchPresets } from "./api/searchClient";
 import { AdvancedFilters } from "./components/AdvancedFilters";
-import { Header } from "./components/Header";
+import { Header, type NavSection } from "./components/Header";
 import { ProvenanceBar } from "./components/ProvenanceBar";
 import { RecentSearches } from "./components/RecentSearches";
 import { ResultCard } from "./components/ResultCard";
@@ -21,10 +21,8 @@ import type {
   RecentSearchEntry,
   SearchResponsePayload,
   SearchSettings,
-  ThemeMode,
 } from "./types/search";
 
-const THEME_STORAGE_KEY = "exa_search_theme_v1";
 const SETTINGS_STORAGE_KEY = "exa_search_settings_v1";
 const RECENT_STORAGE_KEY = "exa_search_recent_v1";
 
@@ -77,16 +75,6 @@ const FALLBACK_PRESETS: PresetOption[] = [
     start_date: null,
   },
 ];
-
-function loadInitialTheme(): ThemeMode {
-  try {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === "light" || saved === "dark") return saved;
-  } catch {
-    // Ignore storage access errors.
-  }
-  return "dark";
-}
 
 function loadInitialSettings(): SearchSettings {
   try {
@@ -163,9 +151,9 @@ function makeFiltersForPreset(preset: PresetOption, settings: SearchSettings): F
 }
 
 export function App() {
-  const [theme, setTheme] = useState<ThemeMode>(loadInitialTheme);
   const [settings, setSettings] = useState<SearchSettings>(loadInitialSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState<NavSection>("search");
 
   const [presets, setPresets] = useState<PresetOption[]>(FALLBACK_PRESETS);
   const [selectedPreset, setSelectedPreset] = useState<PresetName>("general");
@@ -183,14 +171,13 @@ export function App() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [healthError, setHealthError] = useState(false);
 
+  const searchRef = useRef<HTMLDivElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const filtersRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Ignore storage errors.
-    }
-  }, [theme]);
+    document.documentElement.setAttribute("data-theme", "dark");
+  }, []);
 
   useEffect(() => {
     try {
@@ -232,6 +219,26 @@ export function App() {
     return () => {
       active = false;
     };
+  }, []);
+
+  const handleNavigate = useCallback((section: NavSection) => {
+    if (section === "settings") {
+      setSettingsOpen(true);
+      return;
+    }
+    setActiveSection(section);
+    if (section === "filters") {
+      setFiltersOpen(true);
+      window.setTimeout(() => {
+        filtersRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }, 40);
+      return;
+    }
+    if (section === "results") {
+      resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    searchRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
 
   const handleSelectPreset = useCallback(
@@ -276,6 +283,7 @@ export function App() {
 
       setLoading(true);
       setError(null);
+      setActiveSection("results");
 
       const parsedMaxChars =
         filters.text && filters.textMaxChars.trim()
@@ -348,33 +356,38 @@ export function App() {
   return (
     <div className="min-h-screen flex flex-col">
       <Header
-        theme={theme}
-        onToggleTheme={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
-        onOpenSettings={() => setSettingsOpen(true)}
+        activeSection={settingsOpen ? "settings" : activeSection}
+        onNavigate={handleNavigate}
+        selectedPreset={selectedPreset}
+        hasResults={response !== null}
         health={health}
         healthError={healthError}
       />
 
       <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 pb-16">
-        <SearchBar
-          query={query}
-          onQueryChange={setQuery}
-          onSubmit={(q) => void runSearch(q)}
-          loading={loading}
-          presets={presets}
-          selectedPreset={selectedPreset}
-          onSelectPreset={handleSelectPreset}
-          filtersOpen={filtersOpen}
-          onToggleFilters={() => setFiltersOpen((prev) => !prev)}
-          activeFilterCount={activeFilterCount}
-        />
+        <div ref={searchRef}>
+          <SearchBar
+            query={query}
+            onQueryChange={setQuery}
+            onSubmit={(q) => void runSearch(q)}
+            loading={loading}
+            presets={presets}
+            selectedPreset={selectedPreset}
+            onSelectPreset={handleSelectPreset}
+            filtersOpen={filtersOpen}
+            onToggleFilters={() => setFiltersOpen((prev) => !prev)}
+            activeFilterCount={activeFilterCount}
+          />
+        </div>
 
-        <AdvancedFilters
-          open={filtersOpen}
-          filters={filters}
-          onChange={setFilters}
-          onReset={handleResetFilters}
-        />
+        <div ref={filtersRef}>
+          <AdvancedFilters
+            open={filtersOpen}
+            filters={filters}
+            onChange={setFilters}
+            onReset={handleResetFilters}
+          />
+        </div>
 
         <RecentSearches
           items={recent}
@@ -383,7 +396,7 @@ export function App() {
           onClear={() => setRecent([])}
         />
 
-        <div className="w-full max-w-3xl mx-auto mt-6">
+        <div ref={resultsRef} className="w-full max-w-3xl mx-auto mt-6">
           {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
 
           {loading ? (

@@ -17,47 +17,32 @@ function getSafeDomain(source: string, url: string): string {
 }
 
 export function ResultCard({ item, index }: ResultCardProps) {
-  const [faviconFailed, setFaviconFailed] = useState(false);
   const [textExpanded, setTextExpanded] = useState(false);
 
   const domain = getSafeDomain(item.source, item.url);
-  const faviconUrl = domain
-    ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=32`
-    : "";
   const title = item.title || "(Untitled Result)";
 
   return (
     <article
       className="craft-card craft-card-interactive p-5 sm:p-6 animate-enter"
-      style={{ animationDelay: `${Math.min(index * 45, 270)}ms` }}
+      style={{ animationDelay: `${Math.min(index * 40, 240)}ms` }}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 border overflow-hidden"
+            className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 border"
             style={{
               backgroundColor: "var(--bg-elevated)",
               borderColor: "var(--border-subtle)",
-              color: "var(--text-muted)",
+              color: "var(--accent-teal)",
             }}
           >
-            {faviconUrl && !faviconFailed ? (
-              <img
-                src={faviconUrl}
-                alt=""
-                width={16}
-                height={16}
-                className="w-4 h-4 object-contain"
-                onError={() => setFaviconFailed(true)}
-              />
-            ) : (
-              <Globe className="w-3.5 h-3.5" />
-            )}
+            <Globe className="w-3.5 h-3.5" />
           </div>
 
           {domain && (
             <span
-              className="text-xs font-semibold px-2.5 py-0.5 rounded-full border truncate"
+              className="text-xs font-medium px-2.5 py-0.5 rounded-full border truncate"
               style={{
                 backgroundColor: "var(--bg-elevated)",
                 borderColor: "var(--border-subtle)",
@@ -69,19 +54,19 @@ export function ResultCard({ item, index }: ResultCardProps) {
           )}
         </div>
 
-        <span className="text-xs font-semibold shrink-0" style={{ color: "var(--text-muted)" }}>
+        <span className="text-xs font-medium shrink-0" style={{ color: "var(--text-muted)" }}>
           #{index + 1}
         </span>
       </div>
 
-      <h3 className="mt-3 text-base sm:text-lg font-bold leading-snug">
+      <h3 className="mt-3 text-base sm:text-lg font-semibold leading-snug text-[#ffffff]">
         {item.url ? (
           <a
             href={item.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-start gap-1.5 hover:underline decoration-2 underline-offset-4"
-            style={{ color: "var(--text-primary)" }}
+            className="inline-flex items-start gap-1.5 hover:underline decoration-1 underline-offset-4"
+            style={{ color: "var(--text-heading)" }}
           >
             <span>{title}</span>
             <ExternalLink className="w-3.5 h-3.5 mt-1 shrink-0 opacity-60" />
@@ -122,7 +107,7 @@ export function ResultCard({ item, index }: ResultCardProps) {
           {item.highlights.map((snippet, sIdx) => (
             <blockquote
               key={sIdx}
-              className="text-xs sm:text-sm leading-relaxed pl-3.5 py-1 border-l-2 rounded-r-lg"
+              className="text-xs sm:text-sm leading-relaxed pl-3.5 py-1.5 border-l-2 rounded-r-lg"
               style={{
                 borderColor: "var(--accent-teal)",
                 backgroundColor: "var(--bg-elevated)",
@@ -140,7 +125,7 @@ export function ResultCard({ item, index }: ResultCardProps) {
           <button
             type="button"
             onClick={() => setTextExpanded((prev) => !prev)}
-            className="text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             style={{ color: "var(--accent-teal)" }}
           >
             {textExpanded ? (

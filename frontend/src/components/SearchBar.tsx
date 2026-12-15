@@ -68,26 +68,26 @@ export function SearchBar({
   const activeExample = EXAMPLE_QUERIES[exampleIdx];
 
   return (
-    <section className="w-full max-w-3xl mx-auto mt-6 sm:mt-10 animate-enter">
+    <section className="w-full max-w-3xl mx-auto mt-8 sm:mt-12 animate-enter">
       <div className="text-center mb-6 px-2">
-        <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
-          Search the live web with clarity
+        <h1 className="text-2xl sm:text-4xl font-semibold tracking-tight text-[#ffffff]">
+          Search the live web with precision
         </h1>
-        <p className="mt-2 text-sm sm:text-base" style={{ color: "var(--text-secondary)" }}>
-          Neural, keyword, and curated preset search backed by local SQLite caching.
+        <p className="mt-2 text-sm sm:text-base font-normal" style={{ color: "var(--text-secondary)" }}>
+          Neural, keyword, and preset search backed by local SQLite provenance.
         </p>
       </div>
 
       <form onSubmit={handleFormSubmit} className="w-full">
-        <div className="pill-search-shell flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3">
-          <Search className="w-5 h-5 shrink-0" style={{ color: "var(--accent-teal)" }} />
+        <div className="pill-search-shell flex items-center gap-2.5 px-4 sm:px-5 py-2 sm:py-2.5">
+          <Search className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" style={{ color: "var(--accent-teal)" }} />
           <input
             type="text"
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
             placeholder={`Try "${activeExample}"`}
             aria-label="Search query"
-            className="w-full bg-transparent outline-none text-sm sm:text-base font-medium placeholder:opacity-60"
+            className="w-full bg-transparent outline-none text-sm sm:text-base font-normal placeholder:opacity-55"
             style={{ color: "var(--text-primary)" }}
           />
           {query && (
@@ -101,31 +101,33 @@ export function SearchBar({
               <X className="w-4 h-4" />
             </button>
           )}
-          <button
-            type="submit"
-            disabled={loading}
-            className="shrink-0 h-9 sm:h-10 px-4 sm:px-5 rounded-full font-semibold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition-transform active:scale-[0.98]"
-            style={{
-              backgroundColor: "var(--accent-teal)",
-              color: "#071312",
-            }}
-          >
-            {loading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Searching</span>
-              </>
-            ) : (
-              <>
-                <span>Search</span>
-                <ArrowRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
+          <div className="send-ring-wrap shrink-0">
+            <button
+              type="submit"
+              disabled={loading}
+              className="h-9 sm:h-10 px-4 sm:px-5 rounded-full font-medium text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition-transform active:scale-[0.98]"
+              style={{
+                backgroundColor: "#141414",
+                color: "#fafafa",
+              }}
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" style={{ color: "var(--accent-teal)" }} />
+                  <span>Searching</span>
+                </>
+              ) : (
+                <>
+                  <span>Search</span>
+                  <ArrowRight className="w-4 h-4" style={{ color: "var(--accent-amber)" }} />
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </form>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 px-1">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 px-1">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Search presets">
           {presets.map((preset) => {
             const Icon = PRESET_ICONS[preset.name] ?? Compass;
@@ -136,9 +138,9 @@ export function SearchBar({
                 type="button"
                 onClick={() => onSelectPreset(preset.name)}
                 title={preset.description}
-                className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border cursor-pointer transition-all"
+                className="px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 border cursor-pointer transition-all"
                 style={{
-                  backgroundColor: isActive ? "var(--accent-teal-bg)" : "var(--bg-surface)",
+                  backgroundColor: isActive ? "var(--bg-elevated)" : "var(--bg-surface)",
                   borderColor: isActive ? "var(--accent-teal-border)" : "var(--border-subtle)",
                   color: isActive ? "var(--accent-teal)" : "var(--text-secondary)",
                 }}
@@ -154,9 +156,9 @@ export function SearchBar({
           type="button"
           onClick={onToggleFilters}
           aria-expanded={filtersOpen}
-          className="px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border cursor-pointer transition-all"
+          className="px-3.5 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 border cursor-pointer transition-all"
           style={{
-            backgroundColor: filtersOpen ? "var(--accent-amber-bg)" : "var(--bg-surface)",
+            backgroundColor: filtersOpen ? "var(--bg-elevated)" : "var(--bg-surface)",
             borderColor: filtersOpen ? "var(--accent-amber-border)" : "var(--border-subtle)",
             color: filtersOpen ? "var(--accent-amber)" : "var(--text-secondary)",
           }}
@@ -165,10 +167,10 @@ export function SearchBar({
           <span>Advanced Filters</span>
           {activeFilterCount > 0 && (
             <span
-              className="px-1.5 py-0.2 rounded-full text-[10px] font-bold"
+              className="px-1.5 rounded-full text-[10px] font-semibold"
               style={{
                 backgroundColor: "var(--accent-amber)",
-                color: "#111827",
+                color: "#0c0c0c",
               }}
             >
               {activeFilterCount}
@@ -178,7 +180,7 @@ export function SearchBar({
       </div>
 
       {!query.trim() && (
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-2 px-1">
+        <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 px-1">
           <span className="text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>
             Try:
           </span>
