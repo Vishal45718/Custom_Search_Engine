@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+import os
 from typing import Literal, Union
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -30,7 +31,18 @@ ALLOWED_CORS_ORIGINS: tuple[str, ...] = (
     "http://127.0.0.1:5173",
     "http://localhost:4173",
     "http://127.0.0.1:4173",
+    "https://vishal45718.github.io",
 )
+
+
+def _resolve_cors_origins() -> list[str]:
+    origins = list(ALLOWED_CORS_ORIGINS)
+    extra = os.getenv("CORS_ORIGINS", "")
+    for item in extra.split(","):
+        cleaned = item.strip().rstrip("/")
+        if cleaned and cleaned not in origins:
+            origins.append(cleaned)
+    return origins
 
 
 class SearchApiRequest(BaseModel):
@@ -137,7 +149,7 @@ def create_app(engine: ExaSearchEngine | None = None) -> FastAPI:
 
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=list(ALLOWED_CORS_ORIGINS),
+        allow_origins=_resolve_cors_origins(),
         allow_credentials=False,
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization"],

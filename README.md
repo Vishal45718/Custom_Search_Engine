@@ -211,6 +211,11 @@ cd frontend
 npm run build
 ```
 
+## Deployment (Hosted Backend + GitHub Pages)
+
+1. **Backend (Render / Railway):** Deploy the Python app with start command `uvicorn api:app --host 0.0.0.0 --port $PORT`, set `EXA_API_KEY` in environment variables, and optionally set `CORS_ORIGINS` (comma-separated) if using a custom frontend domain (`https://vishal45718.github.io` is already allowed by default).
+2. **Frontend (GitHub Pages):** In repository **Settings → Pages**, set Source to **GitHub Actions**. In **Settings → Secrets and variables → Actions → Variables**, add `VITE_API_BASE_URL` pointing to your hosted backend URL (e.g. `https://your-api.onrender.com`). Pushing to `main` triggers [deploy-pages.yml](.github/workflows/deploy-pages.yml).
+
 ## Running Tests
 
 All tests use mocked/fake Exa clients and isolated temporary databases — no live Exa API credits are consumed:
