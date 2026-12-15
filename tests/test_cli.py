@@ -184,3 +184,97 @@ def test_cli_api_exception_returns_error(tmp_path, capsys) -> None:
     captured = capsys.readouterr()
     assert code == 1
     assert "Search error:" in captured.err
+
+
+def test_cli_preset_and_explicit_flag_overrides(tmp_path, capsys) -> None:
+    client = MockExaClient()
+    engine = ExaSearchEngine(client=client, cache_path=tmp_path / ".cache" / "exa_cache.db")
+
+    code = cli.main(
+        [
+            "python typing",
+            "--preset",
+            "docs",
+            "--type",
+            "auto",
+            "--num-results",
+            "3",
+            "--format",
+            "json",
+        ],
+        engine=engine,
+    )
+    captured = capsys.readouterr()
+    assert code == 0
+    payload = json.loads(captured.out)
+    assert payload["preset"] == "docs"
+    assert payload["search_type"] == "auto"
+    assert payload["num_results"] == 3
+
+    _, kwargs = client.calls[0]
+    assert kwargs["type"] == "auto"
+    assert kwargs["num_results"] == 3
+    assert kwargs["include_domains"] == ["docs.python.org", "developer.mozilla.org", "readthedocs.io"]
+
+
+def test_cli_output_writes_file_and_creates_parent_dirs(tmp_path, capsys) -> None:
+    client = MockExaClient()
+    engine = ExaSearchEngine(client=client, cache_path=tmp_path / ".cache" / "exa_cache.db")
+    out_file = tmp_path / "nested" / "exports" / "results.json"
+
+    code = cli.main(
+        ["AI agents", "--highlights", "--format", "json", "-o", str(out_file)],
+        engine=engine,
+    )
+    captured = capsys.readouterr()
+    assert code == 0
+    assert captured.out == ""
+    assert "Results written to" in captured.err
+    assert out_file.is_file()
+
+    parsed = json.loads(out_file.read_text(encoding="utf-8"))
+    assert parsed["query"] == "AI agents"
+    assert parsed["results"][0]["title"] == "CLI Result"
+
+
+def test_cli_output_markdown_export(tmp_path, capsys) -> None:
+    client = MockExaClient()
+    engine = ExaSearchEngine(client=client, cache_path=tmp_path / ".cache" / "exa_cache.db")
+    out_file = tmp_path / "report.md"
+
+    code = cli.main(
+        ["AI agents", "--preset", "news", "--format", "markdown", "--output", str(out_file)],
+        engine=engine,
+    )
+    assert code == 0
+    content = out_file.read_text(encoding="utf-8")
+    assert "# Search Results: AI agents" in content
+    assert "## 1. [CLI Result]" in content
+
+
+def test_cli_output_rejects_directory_and_unwritable_path(tmp_path, monkeypatch, capsys) -> None:
+    client = MockExaClient()
+    engine = ExaSearchEngine(client=client, cache_path=tmp_path / ".cache" / "exa_cache.db")
+
+    # Existing directory
+    code_dir = cli.main(["AI agents", "--output", str(tmp_path)], engine=engine)
+    assert code_dir == 2
+    assert "points to a directory" in capsys.readouterr().err
+    assert len(client.calls) == 0
+
+    # Empty path
+    code_empty = cli.main(["AI agents", "--output", "   "], engine=engine)
+    assert code_empty == 2
+    assert "cannot be empty" in capsys.readouterr().err
+
+    # Unwritable path (simulated OSError on write_text)
+    target = tmp_path / "blocked.txt"
+
+    def raise_perm(*args, **kwargs):
+        raise PermissionError("Permission denied")
+
+    monkeypatch.setattr("pathlib.Path.write_text", raise_perm)
+    code_unwritable = cli.main(["AI agents", "--output", str(target)], engine=engine)
+    assert code_unwritable == 1
+    assert "Unable to write results" in capsys.readouterr().err
+

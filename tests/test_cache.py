@@ -142,3 +142,29 @@ def test_corrupt_sqlite_file_returns_none_on_get(tmp_path) -> None:
     cache = SearchCache.__new__(SearchCache)
     cache.db_path = db_path
     assert cache.get("anything") is None
+
+
+def test_different_presets_produce_different_cache_keys() -> None:
+    docs_key = compute_cache_key(
+        query="python typing",
+        num_results=5,
+        search_type="keyword",
+        include_domains=["docs.python.org"],
+        preset="docs",
+    )
+    research_key = compute_cache_key(
+        query="python typing",
+        num_results=5,
+        search_type="keyword",
+        include_domains=["docs.python.org"],
+        preset="research",
+    )
+    no_preset_key = compute_cache_key(
+        query="python typing",
+        num_results=5,
+        search_type="keyword",
+        include_domains=["docs.python.org"],
+        preset=None,
+    )
+    assert len({docs_key, research_key, no_preset_key}) == 3
+

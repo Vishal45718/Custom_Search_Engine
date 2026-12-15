@@ -27,8 +27,55 @@ from cache import (
 
 VALID_SEARCH_TYPES: tuple[str, ...] = ("auto", "neural", "keyword", "lite")
 VALID_OUTPUT_FORMATS: tuple[str, ...] = ("text", "json", "markdown")
+DEFAULT_NUM_RESULTS = 5
+DEFAULT_SEARCH_TYPE = "auto"
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _TEXT_EXCERPT_DISPLAY_LIMIT = 600
+
+
+@dataclass(frozen=True)
+class SearchPreset:
+    """Default search configuration for a named preset."""
+
+    name: str
+    description: str
+    search_type: str = DEFAULT_SEARCH_TYPE
+    num_results: int = DEFAULT_NUM_RESULTS
+    include_domains: tuple[str, ...] = ()
+    exclude_domains: tuple[str, ...] = ()
+    start_date: str | None = None
+
+
+SEARCH_PRESETS: dict[str, SearchPreset] = {
+    "docs": SearchPreset(
+        name="docs",
+        description="Technical documentation and official references.",
+        search_type="keyword",
+        num_results=5,
+        include_domains=("docs.python.org", "developer.mozilla.org", "readthedocs.io"),
+        exclude_domains=(),
+        start_date=None,
+    ),
+    "research": SearchPreset(
+        name="research",
+        description="Academic papers and scientific literature.",
+        search_type="neural",
+        num_results=10,
+        include_domains=("arxiv.org", "nature.com", "semanticscholar.org"),
+        exclude_domains=("pinterest.com",),
+        start_date=None,
+    ),
+    "news": SearchPreset(
+        name="news",
+        description="Recent news and technology reporting.",
+        search_type="auto",
+        num_results=8,
+        include_domains=("reuters.com", "apnews.com", "bbc.com", "techcrunch.com"),
+        exclude_domains=("reddit.com",),
+        start_date=None,
+    ),
+}
+VALID_PRESETS: tuple[str, ...] = tuple(SEARCH_PRESETS.keys())
 
 
 class SearchEngineError(Exception):
@@ -52,14 +99,15 @@ class SearchRequest:
     """Validated search parameters."""
 
     query: str
-    num_results: int = 5
-    search_type: str = "auto"
+    num_results: int = DEFAULT_NUM_RESULTS
+    search_type: str = DEFAULT_SEARCH_TYPE
     include_domains: list[str] = field(default_factory=list)
     exclude_domains: list[str] = field(default_factory=list)
     start_date: str | None = None
     highlights: bool = False
     text: bool = False
     use_cache: bool = True
+    preset: str | None = None
 
 
 @dataclass(frozen=True)
@@ -87,6 +135,7 @@ class SearchOutput:
     cached_at: str | None = None
     resolved_search_type: str | None = None
     request_id: str | None = None
+    preset: str | None = None
 
     @property
     def source_label(self) -> str:
@@ -201,29 +250,72 @@ def validate_output_format(output_format: str) -> str:
     return output_format
 
 
+def validate_preset(preset: str | None) -> str | None:
+    """Validate an optional search preset name."""
+    if preset is None:
+        return None
+    if not isinstance(preset, str) or preset not in SEARCH_PRESETS:
+        choices = ", ".join(VALID_PRESETS)
+        raise ValidationError(
+            f"Invalid --preset '{preset}'. Must be one of: {choices}."
+        )
+    return preset
+
+
 def validate_search_request(
     *,
     query: str | None,
-    num_results: int = 5,
-    search_type: str = "auto",
+    num_results: int | None = None,
+    search_type: str | None = None,
     include_domains: Sequence[str] | str | None = None,
     exclude_domains: Sequence[str] | str | None = None,
     start_date: str | None = None,
     highlights: bool = False,
     text: bool = False,
     use_cache: bool = True,
+    preset: str | None = None,
 ) -> SearchRequest:
-    """Validate and normalize all search parameters into a SearchRequest."""
+    """Validate and normalize search parameters, applying preset defaults with explicit overrides."""
+    validated_preset = validate_preset(preset)
+    preset_cfg = SEARCH_PRESETS[validated_preset] if validated_preset else None
+
+    resolved_num_results = (
+        num_results
+        if num_results is not None
+        else (preset_cfg.num_results if preset_cfg else DEFAULT_NUM_RESULTS)
+    )
+    resolved_search_type = (
+        search_type
+        if search_type is not None
+        else (preset_cfg.search_type if preset_cfg else DEFAULT_SEARCH_TYPE)
+    )
+    resolved_include_domains = (
+        include_domains
+        if include_domains is not None
+        else (list(preset_cfg.include_domains) if preset_cfg else None)
+    )
+    resolved_exclude_domains = (
+        exclude_domains
+        if exclude_domains is not None
+        else (list(preset_cfg.exclude_domains) if preset_cfg else None)
+    )
+    resolved_start_date = (
+        start_date
+        if start_date is not None
+        else (preset_cfg.start_date if preset_cfg else None)
+    )
+
     return SearchRequest(
         query=validate_query(query),
-        num_results=validate_num_results(num_results),
-        search_type=validate_search_type(search_type),
-        include_domains=parse_domain_list(include_domains, flag_name="--include-domains"),
-        exclude_domains=parse_domain_list(exclude_domains, flag_name="--exclude-domains"),
-        start_date=validate_start_date(start_date),
+        num_results=validate_num_results(resolved_num_results),
+        search_type=validate_search_type(resolved_search_type),
+        include_domains=parse_domain_list(resolved_include_domains, flag_name="--include-domains"),
+        exclude_domains=parse_domain_list(resolved_exclude_domains, flag_name="--exclude-domains"),
+        start_date=validate_start_date(resolved_start_date),
         highlights=bool(highlights),
         text=bool(text),
         use_cache=bool(use_cache),
+        preset=validated_preset,
     )
 
 
@@ -380,14 +472,15 @@ class ExaSearchEngine:
         self,
         query: str,
         *,
-        num_results: int = 5,
-        search_type: str = "auto",
+        num_results: int | None = None,
+        search_type: str | None = None,
         include_domains: Sequence[str] | str | None = None,
         exclude_domains: Sequence[str] | str | None = None,
         start_date: str | None = None,
         highlights: bool = False,
         text: bool = False,
         use_cache: bool = True,
+        preset: str | None = None,
     ) -> SearchOutput:
         """Validate arguments, consult SQLite cache when enabled, and query Exa."""
         request = validate_search_request(
@@ -400,6 +493,7 @@ class ExaSearchEngine:
             highlights=highlights,
             text=text,
             use_cache=use_cache,
+            preset=preset,
         )
 
         # Ensure API key / client configuration is valid before performing searches
@@ -415,6 +509,7 @@ class ExaSearchEngine:
             start_date=request.start_date,
             highlights=request.highlights,
             text=request.text,
+            preset=request.preset,
         )
         cache_key = compute_cache_key(
             query=request.query,
@@ -425,6 +520,7 @@ class ExaSearchEngine:
             start_date=request.start_date,
             highlights=request.highlights,
             text=request.text,
+            preset=request.preset,
         )
 
         if request.use_cache:
@@ -443,6 +539,7 @@ class ExaSearchEngine:
                         results=items,
                         resolved_search_type=resolved_type,
                         request_id=req_id,
+                        preset=request.preset,
                     )
                 except SearchAPIError:
                     # Corrupt cached payload; purge and fall back to live request.
@@ -491,6 +588,7 @@ class ExaSearchEngine:
             results=items,
             resolved_search_type=resolved_type,
             request_id=req_id,
+            preset=request.preset,
         )
 
 
@@ -507,6 +605,7 @@ def format_results(output: SearchOutput, output_format: str = "text") -> str:
     if fmt == "json":
         payload = {
             "query": output.query,
+            "preset": output.preset,
             "search_type": output.search_type,
             "resolved_search_type": output.resolved_search_type,
             "num_results": output.num_results,

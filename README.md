@@ -70,12 +70,14 @@ Show all options:
 | Argument | Description | Default |
 | --- | --- | --- |
 | `query` | Positional search query string (required) | — |
-| `--num-results` | Number of results to return (`>= 1`) | `5` |
-| `--type` | Search type: `auto`, `neural`, `keyword`, `lite` | `auto` |
-| `--include-domains` | Domains to include (comma-separated and/or repeatable) | none |
-| `--exclude-domains` | Domains to exclude (comma-separated and/or repeatable) | none |
+| `--preset` | Built-in search preset: `docs`, `research`, `news` | none |
+| `--num-results` | Number of results to return (`>= 1`) | `5` (or preset) |
+| `--type` | Search type: `auto`, `neural`, `keyword`, `lite` | `auto` (or preset) |
+| `--include-domains` | Domains to include (comma-separated and/or repeatable) | none (or preset) |
+| `--exclude-domains` | Domains to exclude (comma-separated and/or repeatable) | none (or preset) |
 | `--start-date` | Filter results published on or after `YYYY-MM-DD` | none |
 | `--format` | Output format: `text`, `json`, `markdown` | `text` |
+| `-o`, `--output` | Write formatted results to a file (creates parent dirs) | none (`stdout`) |
 | `--no-cache` | Bypass the local SQLite cache and query Exa live | `False` |
 | `--highlights` | Request query-relevant highlights | `False` |
 | `--text` | Request full page text excerpts | `False` |
@@ -123,7 +125,23 @@ Filter results published on or after an ISO date (`YYYY-MM-DD`):
 .venv/bin/python main.py "AI reasoning models" --start-date 2025-01-01 --highlights
 ```
 
-### JSON and Markdown Output Examples
+### Preset Examples
+
+Built-in presets apply curated defaults that can be overridden by any explicit CLI flag:
+
+- `docs`: `keyword` search across `docs.python.org`, `developer.mozilla.org`, `readthedocs.io` (`5` results)
+- `research`: `neural` search across `arxiv.org`, `nature.com`, `semanticscholar.org`, excluding `pinterest.com` (`10` results)
+- `news`: `auto` search across `reuters.com`, `apnews.com`, `bbc.com`, `techcrunch.com`, excluding `reddit.com` (`8` results)
+
+```bash
+# Use the research preset as-is
+.venv/bin/python main.py "sparse autoencoders" --preset research --highlights
+
+# Override the preset's search type and result count
+.venv/bin/python main.py "asyncio TaskGroup" --preset docs --type auto --num-results 3 --highlights
+```
+
+### JSON, Markdown, and File Export (`--output` / `-o`)
 
 Machine-readable JSON (safe to pipe into `jq` — no extra logs are printed to `stdout`):
 
@@ -131,10 +149,11 @@ Machine-readable JSON (safe to pipe into `jq` — no extra logs are printed to `
 .venv/bin/python main.py "vector databases" --format json --highlights | jq '.results[].url'
 ```
 
-Structured Markdown:
+Export directly to a file (parent directories are created automatically):
 
 ```bash
-.venv/bin/python main.py "transformer architecture" --format markdown --highlights > results.md
+.venv/bin/python main.py "transformer architecture" --preset research --format markdown --highlights -o reports/transformers.md
+.venv/bin/python main.py "AI agents" --format json --highlights --output exports/agents.json
 ```
 
 ## SQLite Cache Behavior
@@ -147,6 +166,7 @@ Structured Markdown:
   - canonicalized `include_domains` and `exclude_domains`
   - `start_date`
   - `highlights` and `text` flags
+  - `preset` (if set, alongside all resolved parameters so different presets never collide)
 - Identical queries reuse the cached entry without consuming Exa API credits.
 - Output clearly indicates whether results came from `CACHE` (with UTC timestamp) or `LIVE EXA`.
 - API keys are never stored in cache tables.

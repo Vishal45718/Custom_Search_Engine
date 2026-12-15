@@ -51,9 +51,10 @@ def build_cache_params(
     start_date: str | None = None,
     highlights: Any = False,
     text: Any = False,
+    preset: str | None = None,
 ) -> dict[str, Any]:
     """Build a canonical, secret-free dictionary of search parameters."""
-    return {
+    params: dict[str, Any] = {
         "query": query,
         "num_results": int(num_results),
         "search_type": str(search_type),
@@ -63,6 +64,9 @@ def build_cache_params(
         "highlights": highlights,
         "text": text,
     }
+    if preset is not None:
+        params["preset"] = preset
+    return params
 
 
 def compute_cache_key(
@@ -75,6 +79,7 @@ def compute_cache_key(
     start_date: str | None = None,
     highlights: Any = False,
     text: Any = False,
+    preset: str | None = None,
 ) -> str:
     """Compute a deterministic SHA-256 hash for a normalized search request."""
     params = build_cache_params(
@@ -86,6 +91,7 @@ def compute_cache_key(
         start_date=start_date,
         highlights=highlights,
         text=text,
+        preset=preset,
     )
     canonical = json.dumps(params, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

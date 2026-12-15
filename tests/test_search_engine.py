@@ -321,3 +321,71 @@ def test_backwards_compatible_run_search(tmp_path, monkeypatch, capsys) -> None:
     assert fake_client.calls[0][1]["contents"] == {"highlights": True}
     assert "Exa Python Docs" in capsys.readouterr().out
 
+
+def test_preset_applies_defaults_and_allows_explicit_overrides(tmp_path) -> None:
+    fake_client = FakeExaClient()
+    engine = ExaSearchEngine(
+        client=fake_client,
+        cache_path=tmp_path / ".cache" / "exa_cache.db",
+    )
+
+    # Preset defaults applied
+    output_preset = engine.search("transformer scaling", preset="research")
+    assert output_preset.preset == "research"
+    assert output_preset.search_type == "neural"
+    assert output_preset.num_results == 10
+    _, kwargs_preset = fake_client.calls[0]
+    assert kwargs_preset["type"] == "neural"
+    assert kwargs_preset["num_results"] == 10
+    assert kwargs_preset["include_domains"] == ["arxiv.org", "nature.com", "semanticscholar.org"]
+    assert kwargs_preset["exclude_domains"] == ["pinterest.com"]
+
+    # Explicit overrides win over preset defaults (including global default values like auto/5)
+    output_override = engine.search(
+        "transformer scaling",
+        preset="research",
+        search_type="auto",
+        num_results=5,
+        include_domains=["openai.com"],
+        exclude_domains=[],
+        start_date="2025-02-01",
+    )
+    assert output_override.preset == "research"
+    assert output_override.search_type == "auto"
+    assert output_override.num_results == 5
+    _, kwargs_override = fake_client.calls[1]
+    assert kwargs_override["type"] == "auto"
+    assert kwargs_override["num_results"] == 5
+    assert kwargs_override["include_domains"] == ["openai.com"]
+    assert "exclude_domains" not in kwargs_override
+    assert kwargs_override["start_published_date"] == "2025-02-01"
+
+
+def test_invalid_preset_raises_validation_error(tmp_path) -> None:
+    engine = ExaSearchEngine(
+        client=FakeExaClient(),
+        cache_path=tmp_path / ".cache" / "exa_cache.db",
+    )
+    with pytest.raises(ValidationError, match="--preset"):
+        engine.search("valid query", preset="unknown")
+
+
+def test_distinct_presets_do_not_collide_in_cache(tmp_path) -> None:
+    fake_client = FakeExaClient()
+    engine = ExaSearchEngine(
+        client=fake_client,
+        cache_path=tmp_path / ".cache" / "exa_cache.db",
+    )
+
+    out_docs = engine.search("python asyncio", preset="docs")
+    out_research = engine.search("python asyncio", preset="research")
+    out_news = engine.search("python asyncio", preset="news")
+    out_docs_cached = engine.search("python asyncio", preset="docs")
+
+    assert out_docs.from_cache is False
+    assert out_research.from_cache is False
+    assert out_news.from_cache is False
+    assert out_docs_cached.from_cache is True
+    assert len(fake_client.calls) == 3
+
+
